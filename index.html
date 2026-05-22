@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trade Chatbot</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #f1f5f9; }
+    .code-font { font-family: 'Fira Code', monospace; }
+    .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+    .spinner { border: 2px solid #334155; border-top: 2px solid #38bdf8; border-radius: 50%; width: 18px; height: 18px; animation: spin 0.8s linear infinite; }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    .trace-scroll::-webkit-scrollbar, .chat-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+    .trace-scroll::-webkit-scrollbar-thumb, .chat-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+  </style>
+</head>
+<body class="min-h-screen p-4 md:p-6">
+
+  <div class="max-w-7xl mx-auto w-full">
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+      <div>
+        <h1 class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-sky-400 to-indigo-400">
+          Trade Chatbot
+        </h1>
+        <p class="text-slate-400 text-sm mt-1">
+          Left: chatbot · Right: Prompt A + SQL + execution result
+        </p>
+      </div>
+      <div class="flex items-center gap-3">
+        <div id="statusBadge" class="text-xs px-3 py-2 rounded-full border border-slate-600 text-slate-300 bg-slate-800/60">
+          disconnected
+        </div>
+      </div>
+    </div>
+
+    <div class="flex flex-col xl:flex-row gap-0 min-h-[85vh] xl:h-[85vh]">
+
+      <!-- LEFT PANEL -->
+      <div id="leftPanel" class="w-full xl:w-[36%] min-w-[280px] max-w-[80%]">
+        <div class="glass rounded-2xl shadow-2xl h-[85vh] flex flex-col overflow-hidden">
+          <div class="px-5 py-4 bg-slate-800/80 border-b border-slate-700 flex items-center justify-between">
+            <div>
+              <div class="text-sm font-bold text-sky-400 uppercase tracking-widest">Chatbot</div>
+              <div id="stateHint" class="text-xs text-slate-400 mt-1">Start with product name or HS code.</div>
+            </div>
+            <button id="clearChatBtn" class="text-xs text-slate-300 hover:text-white px-2 py-1 rounded hover:bg-slate-700">
+              Clear
+            </button>
+          </div>
+
+          <div id="chatMessages" class="flex-1 overflow-y-auto p-4 space-y-4 chat-scroll bg-slate-900/20">
+            <div class="flex justify-start">
+              <div class="max-w-[85%] rounded-2xl rounded-bl-md bg-slate-800 border border-slate-700 px-4 py-3 text-sm text-slate-200 whitespace-pre-wrap">
+                Hi — start by giving a product name or HS code.
+              </div>
+            </div>
+          </div>
+
+          <div class="p-4 border-t border-slate-700 bg-slate-900/30">
+            <textarea
+              id="chatInput"
+              class="w-full p-3 bg-slate-900/50 border border-slate-700 rounded-xl focus:ring-2 focus:ring-sky-500 outline-none text-slate-200 resize-none text-sm leading-relaxed placeholder:text-slate-600"
+              placeholder="Type product name, HS code, or trade question..."
+              rows="3"
+            ></textarea>
+
+            <div class="flex gap-2 mt-3">
+              <button
+                id="sendBtn"
+                class="flex-1 bg-sky-600 hover:bg-sky-500 text-white font-bold py-3 rounded-xl transition-all active:scale-95 flex items-center justify-center gap-2"
+              >
+                <span id="sendBtnText">Send</span>
+                <div id="chatLoader" class="hidden spinner"></div>
+              </button>
+            </div>
+
+            <div id="chatStatus" class="mt-3 text-xs text-slate-400"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RESIZER -->
+      <div id="divider" class="hidden xl:flex w-3 cursor-col-resize items-center justify-center bg-transparent group">
+        <div class="h-24 w-1 rounded-full bg-slate-600 group-hover:bg-sky-400 transition"></div>
+      </div>
+
+      <!-- RIGHT PANEL -->
+      <div id="rightPanel" class="flex-1 flex flex-col gap-4 h-[85vh] min-w-[320px]">
+
+        <!-- Prompt A -->
+        <div class="glass rounded-2xl flex flex-col overflow-hidden shadow-2xl border border-sky-500/20 min-h-[220px]">
+          <div class="px-6 py-4 bg-slate-800/80 border-b border-slate-700 flex justify-between items-center">
+            <span class="text-xs font-bold text-sky-400 uppercase tracking-widest flex items-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+              </svg>
+              Prompt A · Interpretation + SQL Implementation Plan
+            </span>
+            <button id="copyIntentBtn" class="text-xs text-slate-400 hover:text-white font-medium transition px-2 py-1 hover:bg-slate-700 rounded">
+            </button>
+          </div>
+          <div id="outputIntent" class="flex-grow p-8 code-font text-[13px] text-slate-300 overflow-y-auto whitespace-pre-wrap bg-slate-900/30 trace-scroll min-h-[220px]">
+            <div class="flex flex-col items-center justify-center h-full text-slate-600 italic">
+              Awaiting execution...
+            </div>
+          </div>
+        </div>
+
+        <!-- SQL -->
+        <div class="glass rounded-2xl flex flex-col overflow-hidden shadow-2xl border border-emerald-500/20 min-h-[180px]">
+          <div class="px-6 py-4 bg-slate-800/80 border-b border-slate-700 flex justify-between items-center">
+            <span class="text-xs font-bold text-emerald-400 uppercase tracking-widest flex items-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5h18M9 3v2m6-2v2M5 9h14l-1 11H6L5 9z"></path>
+              </svg>
+              Generated SQL
+            </span>
+            <button id="copySqlBtn" class="text-xs text-slate-400 hover:text-white font-medium transition px-2 py-1 hover:bg-slate-700 rounded">
+              Copy SQL
+            </button>
+          </div>
+          <pre id="outputSql" class="flex-grow p-8 code-font text-[13px] text-slate-300 overflow-y-auto whitespace-pre bg-slate-900/50 trace-scroll min-h-[180px]">-- SQL will appear here after execution.</pre>
+        </div>
+
+        <!-- Execution Result -->
+        <div class="glass rounded-2xl flex flex-col overflow-hidden shadow-2xl border border-indigo-500/20 flex-1 min-h-[250px]">
+          <div class="px-6 py-4 bg-slate-800/80 border-b border-slate-700 flex justify-between items-center">
+            <span class="text-xs font-bold text-indigo-400 uppercase tracking-widest flex items-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+              </svg>
+              Execution Result · Narrative Answer & Rows
+            </span>
+            <button id="clearTraceBtn" class="text-xs text-slate-400 hover:text-white font-medium transition px-2 py-1 hover:bg-slate-700 rounded">
+              Clear
+            </button>
+          </div>
+          <div class="p-6 space-y-4 overflow-y-auto trace-scroll flex-1">
+            <div id="executionStatus" class="text-xs text-slate-400">
+              Waiting for execution...
+            </div>
+            <div>
+              <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Narrative Answer</h3>
+              <div id="narrativeOutput" class="text-sm text-slate-200 whitespace-pre-wrap bg-slate-900/40 rounded-lg p-3 min-h-[60px]"></div>
+            </div>
+            <div>
+              <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Raw Rows (JSON)</h3>
+              <pre id="rowsOutput" class="code-font text-[12px] text-slate-300 whitespace-pre bg-slate-900/60 rounded-lg p-3 min-h-[80px] overflow-x-auto"></pre>
+            </div>
+            <div>
+              <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Prompt A Raw (optional debug)</h3>
+              <pre id="promptARawOutput" class="code-font text-[12px] text-slate-300 whitespace-pre-wrap bg-slate-900/60 rounded-lg p-3 min-h-[80px] overflow-x-auto"></pre>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+<script>
+  const API_BASE = "";
+  let sessionId = null;
+  let sessionPromise = null;
+  let currentState = "SETUP";
+
+  const statusBadge = document.getElementById("statusBadge");
+  const stateHint = document.getElementById("stateHint");
+  const chatMessages = document.getElementById("chatMessages");
+  const chatInput = document.getElementById("chatInput");
+  const sendBtn = document.getElementById("sendBtn");
+  const sendBtnText = document.getElementById("sendBtnText");
+  const chatLoader = document.getElementById("chatLoader");
+  const chatStatus = document.getElementById("chatStatus");
+
+  const outputIntent = document.getElementById("outputIntent");
+  const outputSql = document.getElementById("outputSql");
+  const executionStatus = document.getElementById("executionStatus");
+  const narrativeOutput = document.getElementById("narrativeOutput");
+  const rowsOutput = document.getElementById("rowsOutput");
+  const promptARawOutput = document.getElementById("promptARawOutput");
+
+  function setStatus(text, state = null) {
+    if (state) currentState = state;
+    statusBadge.textContent = state ? `${text} | ${state}` : text;
+  }
+
+  function applyStateUI(state) {
+    currentState = state || currentState;
+    setStatus("connected", currentState);
+
+    if (currentState === "SETUP") {
+      stateHint.textContent = "Start with product name or HS code.";
+      chatInput.placeholder = "Type product name or HS code...";
+    } else if (currentState === "AWAITING_CLARIFICATION") {
+      stateHint.textContent = "Answer the clarification to continue.";
+      chatInput.placeholder = "Answer the clarification...";
+    } else if (currentState === "AWAITING_CONFIRMATION") {
+      stateHint.textContent = "Confirm execution: click Proceed/Cancel or type yes/no.";
+      chatInput.placeholder = "Type yes/no or send another instruction...";
+    } else {
+      stateHint.textContent = "Ask a trade query, modify previous context, or ask a general trade question.";
+      chatInput.placeholder = "Type trade question...";
+    }
+  }
+
+  function scrollChatBottom() {
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+
+  function addChatBubble(role, text, extraNode = null, bubbleId = null) {
+    const wrap = document.createElement("div");
+    wrap.className = role === "user" ? "flex justify-end" : "flex justify-start";
+
+    const bubble = document.createElement("div");
+    bubble.className = role === "user"
+      ? "max-w-[85%] rounded-2xl rounded-br-md bg-sky-600 text-white px-4 py-3 text-sm whitespace-pre-wrap"
+      : "max-w-[85%] rounded-2xl rounded-bl-md bg-slate-800 border border-slate-700 px-4 py-3 text-sm text-slate-200 whitespace-pre-wrap";
+    bubble.textContent = text;
+    if (bubbleId) bubble.dataset.bubbleId = bubbleId;
+
+    wrap.appendChild(bubble);
+    chatMessages.appendChild(wrap);
+
+    if (extraNode) {
+      const wrap2 = document.createElement("div");
+      wrap2.className = "flex justify-start";
+      const bubble2 = document.createElement("div");
+      bubble2.className = "max-w-[85%] rounded-2xl rounded-bl-md bg-slate-800 border border-slate-700 px-4 py-3 text-sm text-slate-200 whitespace-pre-wrap";
+      bubble2.appendChild(extraNode);
+      wrap2.appendChild(bubble2);
+      chatMessages.appendChild(wrap2);
+    }
+
+    scrollChatBottom();
+  }
+
+  function removeBubbleById(bubbleId) {
+    document.querySelectorAll(`[data-bubble-id="${bubbleId}"]`).forEach(el => {
+      const parent = el.parentElement;
+      if (parent) parent.remove();
+    });
+  }
+
+  function setTrace(data = {}, content = "") {
+    const parts = data.prompt_a_parts || {};
+    const interp = parts.interpretation_summary || "";
+    const plan = parts.sql_plan || "";
+
+    outputIntent.textContent = [interp, plan].filter(Boolean).join("\n\n") || "No Prompt A interpretation / plan available.";
+    outputSql.textContent = data.sql || "--";
+    narrativeOutput.textContent = content || "";
+    rowsOutput.textContent = data.rows_preview ? JSON.stringify(data.rows_preview, null, 2) : "";
+    promptARawOutput.textContent = data.prompt_a_raw || "";
+    executionStatus.textContent = data.error ? `Execution error: ${data.error}` : "Execution completed.";
+  }
+
+  function renderTypedMessages(messages) {
+    (messages || []).forEach(m => {
+      if (m.type === "answer") {
+        addChatBubble("assistant", m.content || "");
+        const d = m.data || {};
+        const hasTrace = d.sql || d.prompt_a_raw || d.prompt_a_parts || d.rows_preview;
+        if (hasTrace) setTrace(d, m.content || "");
+      }
+
+      if (m.type === "clarification") {
+        addChatBubble("assistant", `Clarification: ${m.content || ""}`);
+      }
+
+      if (m.type === "confirm") {
+        const resolved = (m.data && m.data.resolved_query) ? m.data.resolved_query : (m.content || "");
+
+        const container = document.createElement("div");
+        const txt = document.createElement("div");
+        txt.className = "mb-3";
+        txt.textContent = resolved;
+        container.appendChild(txt);
+
+        const actions = document.createElement("div");
+        actions.className = "flex flex-wrap gap-2";
+
+        const proceedBtn = document.createElement("button");
+        proceedBtn.className = "px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold";
+        proceedBtn.textContent = "Proceed";
+
+        const cancelBtn = document.createElement("button");
+        cancelBtn.className = "px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold";
+        cancelBtn.textContent = "Cancel";
+
+        proceedBtn.onclick = () => {
+          proceedBtn.disabled = true;
+          cancelBtn.disabled = true;
+          doConfirm("proceed");
+        };
+        cancelBtn.onclick = () => {
+          proceedBtn.disabled = true;
+          cancelBtn.disabled = true;
+          doConfirm("cancel");
+        };
+
+        actions.appendChild(proceedBtn);
+        actions.appendChild(cancelBtn);
+        container.appendChild(actions);
+
+        addChatBubble("assistant", "Confirm:", container);
+      }
+
+      if (m.type === "domain_selector") {
+        const data = m.data || {};
+        const productTerm = data.product_term || "this product";
+        const options = data.options || [];
+
+        const container = document.createElement("div");
+
+        const title = document.createElement("div");
+        title.className = "mb-3 text-slate-300 font-semibold";
+        title.textContent = `Select domains / HS codes for ${productTerm}`;
+        container.appendChild(title);
+
+        const help = document.createElement("div");
+        help.className = "mb-4 text-xs text-slate-400";
+        help.textContent = "You can select one or more domains. If you select a domain, all HS prefixes under it are used. You can also select individual HS prefixes.";
+        container.appendChild(help);
+
+        const selectedHs = new Set();
+
+        options.forEach((opt, idx) => {
+          const card = document.createElement("div");
+          card.className = "mb-3 rounded-xl border border-slate-600 bg-slate-900/40 p-3";
+
+          const domainRow = document.createElement("label");
+          domainRow.className = "flex items-start gap-2 cursor-pointer";
+
+          const domainCheckbox = document.createElement("input");
+          domainCheckbox.type = "checkbox";
+          domainCheckbox.className = "mt-1 accent-sky-500";
+
+          const domainText = document.createElement("div");
+          domainText.innerHTML = `
+            <div class="font-semibold text-slate-100">${idx + 1}. ${opt.domain || "Unknown domain"}</div>
+            <div class="text-xs text-slate-400">${opt.record_count || 0} matching rows</div>
+          `;
+
+          domainRow.appendChild(domainCheckbox);
+          domainRow.appendChild(domainText);
+          card.appendChild(domainRow);
+
+          const hsWrap = document.createElement("div");
+          hsWrap.className = "mt-3 flex flex-wrap gap-2";
+
+          const hsCheckboxes = [];
+
+          (opt.hs_codes || []).forEach(code => {
+            const hsLabel = document.createElement("label");
+            hsLabel.className = "inline-flex items-center gap-1 px-2 py-1 rounded-full bg-slate-800 border border-slate-600 text-xs cursor-pointer";
+
+            const hsCheckbox = document.createElement("input");
+            hsCheckbox.type = "checkbox";
+            hsCheckbox.className = "accent-sky-500";
+            hsCheckbox.value = code;
+
+            const hsText = document.createElement("span");
+            hsText.textContent = `HS ${code}`;
+
+            hsLabel.appendChild(hsCheckbox);
+            hsLabel.appendChild(hsText);
+            hsWrap.appendChild(hsLabel);
+            hsCheckboxes.push(hsCheckbox);
+
+            hsCheckbox.addEventListener("change", () => {
+              if (hsCheckbox.checked) {
+                selectedHs.add(code);
+              } else {
+                selectedHs.delete(code);
+              }
+
+              const allChecked = hsCheckboxes.length > 0 && hsCheckboxes.every(cb => cb.checked);
+              domainCheckbox.checked = allChecked;
+            });
+          });
+
+          domainCheckbox.addEventListener("change", () => {
+            hsCheckboxes.forEach(cb => {
+              cb.checked = domainCheckbox.checked;
+
+              if (domainCheckbox.checked) {
+                selectedHs.add(cb.value);
+              } else {
+                selectedHs.delete(cb.value);
+              }
+            });
+          });
+
+          card.appendChild(hsWrap);
+          container.appendChild(card);
+        });
+
+        const actions = document.createElement("div");
+        actions.className = "mt-4 flex flex-wrap gap-2";
+
+        const applyBtn = document.createElement("button");
+        applyBtn.className = "px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold";
+        applyBtn.textContent = "Use selected HS codes";
+
+        applyBtn.onclick = () => {
+          const codes = Array.from(selectedHs);
+
+          if (!codes.length) {
+            alert("Please select at least one domain or HS code.");
+            return;
+          }
+
+          container.querySelectorAll("input, button").forEach(el => {
+            el.disabled = true;
+            el.classList.add("opacity-50", "cursor-not-allowed");
+          });
+
+          applyBtn.classList.remove("hover:bg-sky-500");
+
+          sendMessage(`HS ${codes.join(", ")}`, "followup");
+        };
+
+        actions.appendChild(applyBtn);
+        container.appendChild(actions);
+
+        addChatBubble("assistant", "", container);
+      }
+
+      if (m.type === "followup") {
+        const items = (m.data && m.data.items) ? m.data.items : [];
+
+        const container = document.createElement("div");
+        const title = document.createElement("div");
+        title.className = "mb-3 text-slate-300";
+        title.textContent = m.content || "Suggested questions:";
+        container.appendChild(title);
+
+        if (!items.length) {
+          const fallback = document.createElement("div");
+          fallback.className = "text-xs text-slate-400";
+          fallback.textContent = "No follow-ups available right now.";
+          container.appendChild(fallback);
+          addChatBubble("assistant", "", container);
+          return;
+        }
+
+        const row = document.createElement("div");
+        row.className = "flex flex-wrap gap-2";
+
+        items.forEach(q => {
+          const btn = document.createElement("button");
+          btn.className = "px-3 py-2 rounded-full text-xs font-medium bg-slate-700 hover:bg-slate-600 border border-slate-600 text-slate-100 transition";
+          btn.textContent = q;
+
+          btn.onclick = () => {
+            row.querySelectorAll("button").forEach(b => {
+              b.disabled = true;
+              b.classList.add("opacity-50", "cursor-not-allowed");
+              b.classList.remove("hover:bg-slate-600");
+            });
+
+            sendMessage(q, "followup");
+          };
+
+          row.appendChild(btn);
+        });
+
+        container.appendChild(row);
+        addChatBubble("assistant", "", container);
+      }
+    });
+  }
+
+  async function startSession() {
+    const res = await fetch(`${API_BASE}/start_session`, { method: "POST" });
+    const data = await res.json();
+    sessionId = data.session_id;
+    applyStateUI(data.state || "SETUP");
+  }
+
+  async function ensureSession() {
+    if (sessionId) return;
+    if (!sessionPromise) sessionPromise = startSession();
+    await sessionPromise;
+  }
+
+  // ✅ UPDATED: sendMessage supports source ("followup" | undefined)
+  async function sendMessage(text, source = null) {
+    if (!text || !text.trim()) return;
+
+    addChatBubble("user", text);
+
+    const thinkingId = `thinking-${Date.now()}`;
+    addChatBubble("assistant", "Thinking...", null, thinkingId);
+
+    chatLoader.classList.remove("hidden");
+    sendBtn.disabled = true;
+    sendBtnText.textContent = "Sending...";
+    chatStatus.textContent = "Processing...";
+
+    try {
+      await ensureSession();
+    } catch (e) {
+      removeBubbleById(thinkingId);
+      addChatBubble("assistant", "Session init failed. Refresh and try again.");
+      chatLoader.classList.add("hidden");
+      sendBtn.disabled = false;
+      sendBtnText.textContent = "Send";
+      return;
+    }
+
+    try {
+      const body = { session_id: sessionId, message: text };
+      if (source) body.source = source; // ✅ only include when set
+
+      const res = await fetch(`${API_BASE}/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+
+      const data = await res.json();
+      removeBubbleById(thinkingId);
+
+      if (data.error) {
+        addChatBubble("assistant", `Error: ${typeof data.error === "string" ? data.error : JSON.stringify(data.error)}`);
+      } else {
+        applyStateUI(data.state);
+        renderTypedMessages(data.messages || []);
+      }
+    } catch (e) {
+      removeBubbleById(thinkingId);
+      addChatBubble("assistant", "Network error. Please try again.");
+    } finally {
+      chatLoader.classList.add("hidden");
+      sendBtn.disabled = false;
+      sendBtnText.textContent = "Send";
+      chatStatus.textContent = "";
+    }
+  }
+
+  async function doConfirm(decision) {
+    const thinkingId = `thinking-${Date.now()}`;
+    addChatBubble("assistant", "Thinking...", null, thinkingId);
+
+    try {
+      const res = await fetch(`${API_BASE}/confirm`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sessionId, decision })
+      });
+
+      const data = await res.json();
+      removeBubbleById(thinkingId);
+
+      if (data.error) {
+        addChatBubble("assistant", `Error: ${typeof data.error === "string" ? data.error : JSON.stringify(data.error)}`);
+      } else {
+        applyStateUI(data.state);
+        renderTypedMessages(data.messages || []);
+      }
+    } catch (e) {
+      removeBubbleById(thinkingId);
+      addChatBubble("assistant", "Network error. Please try again.");
+    }
+  }
+
+  sendBtn.addEventListener("click", () => {
+    const text = chatInput.value.trim();
+    if (!text) return;
+    chatInput.value = "";
+    sendMessage(text);
+  });
+
+  chatInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendBtn.click();
+    }
+  });
+
+  document.getElementById("clearChatBtn").addEventListener("click", () => {
+    chatMessages.innerHTML = `
+      <div class="flex justify-start">
+        <div class="max-w-[85%] rounded-2xl rounded-bl-md bg-slate-800 border border-slate-700 px-4 py-3 text-sm text-slate-200 whitespace-pre-wrap">
+          Hi — start by giving a product name or HS code.
+        </div>
+      </div>
+    `;
+  });
+
+  document.getElementById("clearTraceBtn").addEventListener("click", () => {
+    outputIntent.textContent = "Awaiting execution...";
+    outputSql.textContent = "-- SQL will appear here after execution.";
+    narrativeOutput.textContent = "";
+    rowsOutput.textContent = "";
+    promptARawOutput.textContent = "";
+    executionStatus.textContent = "Waiting for execution...";
+  });
+
+  document.getElementById("copyIntentBtn").addEventListener("click", async () => {
+    const text = outputIntent.textContent || "";
+    if (!text.trim()) return;
+    await navigator.clipboard.writeText(text);
+  });
+
+  document.getElementById("copySqlBtn").addEventListener("click", async () => {
+    const text = outputSql.textContent || "";
+    if (!text.trim()) return;
+    await navigator.clipboard.writeText(text);
+  });
+
+  // Resizable split
+  const leftPanel = document.getElementById('leftPanel');
+  const rightPanel = document.getElementById('rightPanel');
+  const divider = document.getElementById('divider');
+  let isDragging = false;
+
+  function enableResizablePanels() {
+    divider.addEventListener('mousedown', (e) => {
+      if (window.innerWidth < 1280) return;
+      isDragging = true;
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+      e.preventDefault();
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isDragging || window.innerWidth < 1280) return;
+
+      const container = divider.parentElement;
+      const rect = container.getBoundingClientRect();
+      const offsetX = e.clientX - rect.left;
+
+      const minLeft = 280;
+      const minRight = 320;
+      const dividerWidth = divider.offsetWidth || 12;
+      const maxLeft = rect.width - minRight - dividerWidth;
+
+      const safeLeft = Math.max(minLeft, Math.min(offsetX, maxLeft));
+      const leftPercent = (safeLeft / rect.width) * 100;
+
+      leftPanel.style.width = `${leftPercent}%`;
+      rightPanel.style.width = `calc(${100 - leftPercent}% - ${dividerWidth}px)`;
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!isDragging) return;
+      isDragging = false;
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    });
+
+    window.addEventListener('resize', () => {
+      if (window.innerWidth < 1280) {
+        leftPanel.style.width = '';
+        rightPanel.style.width = '';
+      } else if (!leftPanel.style.width) {
+        leftPanel.style.width = '36%';
+      }
+    });
+  }
+
+  enableResizablePanels();
+
+  ensureSession()
+    .then(() => applyStateUI("SETUP"))
+    .catch(() => setStatus("disconnected"));
+</script>
+</body>
+</html>
